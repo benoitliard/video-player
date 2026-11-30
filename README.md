@@ -156,6 +156,12 @@ VIDEO_PLAYER_ARGS=--start=5:29 --pause
 
 `--start=… --pause` shows one frame, to check the result. Remove it after the adjustment.
 
+To measure the visible part of the screen, show `scripts/sd-image/calibration-1920x1080.png`
+(made by `make_calibration.py`) with mpv. Each numbered frame is drawn N pixels inside the
+screen edges: on each side, the smallest number fully visible is the number of hidden pixels.
+Then choose `VIDEO_SCALE` so that the picture fits in the visible width, and the two shifts so
+that its center is at the center of the visible part.
+
 Useful commands on the Raspberry Pi:
 
 ```bash
