@@ -1,0 +1,45 @@
+#!/bin/bash
+# Starts video_player on the first video found. Started by video-player.service.
+#
+# Search order:
+#   1. /boot/firmware/videos  (boot partition, visible on a Mac or a PC: for small videos)
+#   2. /srv/video-player/videos  (root partition, the video added when the image was built)
+set -u
+
+VIDEO_DIRS=("/boot/firmware/videos" "/srv/video-player/videos")
+
+find_video() {
+    local dir video
+    for dir in "${VIDEO_DIRS[@]}"; do
+        [ -d "$dir" ] || continue
+        # Skip the "._*" files that macOS writes on FAT partitions.
+        video=$(find "$dir" -maxdepth 1 -type f ! -name '._*' \
+                    \( -iname '*.mp4' -o -iname '*.mov' -o -iname '*.mkv' -o -iname '*.m4v' \) \
+                | sort | head -n 1)
+        if [ -n "$video" ]; then
+            echo "$video"
+            return 0
+        fi
+    done
+    return 1
+}
+
+waiting=0
+until video=$(find_video); do
+    if [ "$waiting" -eq 0 ]; then
+        echo "No video found in ${VIDEO_DIRS[*]}, waiting..." >&2
+        waiting=1
+    fi
+    sleep 10
+done
+
+echo "Playing: $video" >&2
+
+# The player writes several log lines per video frame on stdout. Keep only the useful
+# lines (decoder, token, errors): this protects the SD card and keeps the journal readable.
+exec > >(grep --line-buffered -v -E \
+    'Processing (video|audio) packet|Creating video frame copy|frame copy created|Video frame [0-9]+ queued|(Cloning|Pushing) audio frame|Audio frame [0-9]+ pushed|Corrected audio PTS')
+
+# VIDEO_PLAYER_ARGS can hold several options: do not quote it.
+# shellcheck disable=SC2086
+exec /usr/local/bin/video_player ${VIDEO_PLAYER_ARGS:-} "$video"

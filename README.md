@@ -93,6 +93,49 @@ software decoder. Use `--no-hwdec` to force the software decoder:
 ./video_player --no-hwdec path/to/video.mp4
 ```
 
+## 💾 SD card image (Raspberry Pi 4 / 5)
+
+`scripts/sd-image/build_sd_image.sh` builds a Raspberry Pi OS Lite (64-bit) image with the
+player installed as a systemd service. It needs Docker on an arm64 machine (Apple Silicon Mac
+or arm64 Linux).
+
+```bash
+scripts/sd-image/build_sd_image.sh --video path/to/video.mp4
+```
+
+The script downloads the latest official image, checks its SHA-256, builds the player in a
+chroot and writes `build/sd-image/video-player-<version>.img.xz`.
+
+To add a default Wi-Fi network (WPA2 personal), give its name and the country code. The script
+asks for the password (or reads `WIFI_PASSWORD`) and stores only the derived key (PSK) in the
+image. The PSK still gives access to the network: do not share this image.
+
+```bash
+scripts/sd-image/build_sd_image.sh --video path/to/video.mp4 --wifi-ssid MyNetwork --wifi-country CA
+```
+
+1. Flash the image with Raspberry Pi Imager ("Use custom").
+2. In the OS customisation of Imager, set the user, the password and SSH.
+   A Wi-Fi network set in Imager replaces the default Wi-Fi of the image.
+3. Start the Raspberry Pi. The first boot resizes the partition, then the video plays in a loop.
+
+The player plays the first video found in `/boot/firmware/videos` (visible from a Mac or a PC,
+512 MB partition), then in `/srv/video-player/videos` (the video given with `--video`).
+Settings (audio output, player options) are in `video-player.env` on the boot partition.
+
+Useful commands on the Raspberry Pi:
+
+```bash
+journalctl -u video-player -b
+```
+
+```bash
+sudo systemctl restart video-player
+```
+
+The WebSocket token changes at each start. Read it with
+`journalctl -u video-player -b | grep token`.
+
 ## 🚀 Performance
 
 - 4K H.264 decoding: up to 60 FPS
