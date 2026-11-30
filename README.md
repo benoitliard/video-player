@@ -114,6 +114,20 @@ image. The PSK still gives access to the network: do not share this image.
 scripts/sd-image/build_sd_image.sh --video path/to/video.mp4 --wifi-ssid MyNetwork --wifi-country CA
 ```
 
+Other options:
+
+- `--ssh-key ~/.ssh/id_ed25519.pub`: allows this public key to log in as root (key only) and
+  enables SSH. Useful for an installation without keyboard.
+- `--hdmi-mode 1920x1080@60`: sets the HDMI output mode. On a 4K display, a Raspberry Pi 4
+  draws 4 times fewer pixels in 1080p.
+
+For a Raspberry Pi 4, convert the video first. `scripts/convert_for_rpi.sh` makes a 720p
+H.264 MP4 (add `--1080p` for 1080p):
+
+```bash
+scripts/convert_for_rpi.sh input.mov video-720p.mp4
+```
+
 1. Flash the image with Raspberry Pi Imager ("Use custom").
 2. In the OS customisation of Imager, set the user, the password and SSH.
    A Wi-Fi network set in Imager replaces the default Wi-Fi of the image.
@@ -135,6 +149,13 @@ sudo systemctl restart video-player
 
 The WebSocket token changes at each start. Read it with
 `journalctl -u video-player -b | grep token`.
+
+Without keyboard or network, read `video-player-diag.txt` on the boot partition (put the SD
+card in a Mac or a PC). The Raspberry Pi writes it 2 minutes after boot, then every 10 minutes:
+network and Wi-Fi state, display mode, power and temperature, CPU load and the player log.
+The player logs `Playback: … fps shown, … fps dropped` every 10 seconds: dropped frames mean
+that the Raspberry Pi is too slow for this video (the player skips late frames to stay at
+real-time speed). Set `VIDEO_PLAYER_DEBUG=1` in `video-player.env` for per-frame logs.
 
 ## 🚀 Performance
 

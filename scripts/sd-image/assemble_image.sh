@@ -64,6 +64,20 @@ log "Copying the settings file and the videos folder to the boot partition"
 install -m 0644 /src/scripts/sd-image/video-player.env "$ROOT/boot/firmware/video-player.env"
 install -d "$ROOT/boot/firmware/videos"
 
+# Optional HDMI output mode (kernel KMS "video=" option), for example 1920x1080@60.
+# On a 4K display, the Raspberry Pi 4 GPU draws 4 times more pixels than in 1080p.
+if [ -n "${HDMI_MODE:-}" ]; then
+    if ! [[ $HDMI_MODE =~ ^[0-9]+x[0-9]+(@[0-9]+)?$ ]]; then
+        echo "HDMI_MODE must look like 1920x1080@60" >&2
+        exit 1
+    fi
+    log "Setting the HDMI output mode to $HDMI_MODE"
+    # cmdline.txt must stay on one line.
+    sed -i -E -e 's/ video=HDMI-A-[0-9]:[^ ]*//g' \
+        -e "1 s/\$/ video=HDMI-A-1:$HDMI_MODE video=HDMI-A-2:$HDMI_MODE/" \
+        "$ROOT/boot/firmware/cmdline.txt"
+fi
+
 if [ -n "$VIDEO_NAME" ]; then
     log "Copying the video: $VIDEO_NAME"
     install -d "$ROOT/srv/video-player/videos"

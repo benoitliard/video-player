@@ -1,0 +1,7 @@
+[Unit]
+Description=Write the video player diagnostic report to the boot partition
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/video-player-diag
+Nice=10

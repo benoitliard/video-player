@@ -27,6 +27,12 @@ rm -rf "$BUILD"
 install -m 0755 "$FILES/video-player-launch" /usr/local/bin/video-player-launch
 install -m 0644 "$FILES/video-player.service" /etc/systemd/system/video-player.service
 
+# Diagnostic report on the boot partition (readable without keyboard or network).
+install -m 0755 "$FILES/video-player-diag" /usr/local/bin/video-player-diag
+install -m 0644 "$FILES/video-player-diag.service" /etc/systemd/system/video-player-diag.service
+install -m 0644 "$FILES/video-player-diag.timer" /etc/systemd/system/video-player-diag.timer
+systemctl enable video-player-diag.timer
+
 # System user (UID < 1000). Do not use UID 1000: Raspberry Pi Imager renames that user
 # when it applies the OS customisation (user name, password, Wi-Fi, SSH).
 if ! id videoplayer >/dev/null 2>&1; then
@@ -53,6 +59,19 @@ if [ -n "${WIFI_SSID:-}" ]; then
 fi
 
 systemctl enable video-player.service
+
+# Optional SSH public key for root. Key login only: Debian's default
+# "PermitRootLogin prohibit-password" refuses root passwords.
+if [ -n "${SSH_AUTHORIZED_KEY:-}" ]; then
+    if ! [[ $SSH_AUTHORIZED_KEY =~ ^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp[0-9]+|sk-ssh-ed25519@openssh.com)\ [A-Za-z0-9+/=]+ ]]; then
+        echo "SSH_AUTHORIZED_KEY is not an OpenSSH public key" >&2
+        exit 1
+    fi
+    install -d -m 0700 /root/.ssh
+    printf '%s\n' "$SSH_AUTHORIZED_KEY" > /root/.ssh/authorized_keys
+    chmod 0600 /root/.ssh/authorized_keys
+    systemctl enable ssh
+fi
 
 apt-get clean
 rm -rf /var/lib/apt/lists/*

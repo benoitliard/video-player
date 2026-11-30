@@ -35,8 +35,8 @@ done
 
 echo "Playing: $video" >&2
 
-# The player writes several log lines per video frame on stdout. Keep only the useful
-# lines (decoder, token, errors): this protects the SD card and keeps the journal readable.
+# Per-frame logs are off unless VIDEO_PLAYER_DEBUG=1. Filter them anyway, in case they are
+# on: they wear the SD card and fill the journal.
 exec > >(grep --line-buffered -v -E \
     'Processing (video|audio) packet|Creating video frame copy|frame copy created|Video frame [0-9]+ queued|(Cloning|Pushing) audio frame|Audio frame [0-9]+ pushed|Corrected audio PTS')
 

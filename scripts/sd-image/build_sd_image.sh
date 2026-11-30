@@ -13,6 +13,9 @@
 #   The Wi-Fi password comes from the WIFI_PASSWORD variable, else the script asks for it.
 #   The image keeps only the derived key (PSK), not the password. The PSK still gives
 #   access to the network: do not share an image that contains it.
+#   --ssh-key <file.pub>  Public key allowed to log in as root (key only). Enables SSH.
+#   --hdmi-mode <WxH@Hz>  HDMI output mode, for example 1920x1080@60 (a 1080p output
+#                         costs much less GPU time than 4K on a Raspberry Pi 4).
 #
 # Result: build/sd-image/video-player-<raspios-version>.img.xz
 # Flash it with Raspberry Pi Imager ("Use custom"), and set the user, the password
@@ -26,13 +29,17 @@ LATEST_URL=https://downloads.raspberrypi.com/raspios_lite_arm64_latest
 VIDEO=""
 WIFI_SSID=""
 WIFI_COUNTRY=""
+SSH_KEY_FILE=""
+HDMI_MODE=""
 
 while [ $# -gt 0 ]; do
     case $1 in
         --video) VIDEO=$2; shift 2 ;;
         --wifi-ssid) WIFI_SSID=$2; shift 2 ;;
         --wifi-country) WIFI_COUNTRY=$2; shift 2 ;;
-        -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --ssh-key) SSH_KEY_FILE=$2; shift 2 ;;
+        --hdmi-mode) HDMI_MODE=$2; shift 2 ;;
+        -h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown option: $1" >&2; exit 1 ;;
     esac
 done
@@ -65,6 +72,16 @@ print(hashlib.pbkdf2_hmac("sha1", os.environ["WIFI_PASSWORD"].encode(),
     unset WIFI_PASSWORD
 fi
 export WIFI_SSID WIFI_COUNTRY WIFI_PSK_HEX
+
+SSH_AUTHORIZED_KEY=""
+if [ -n "$SSH_KEY_FILE" ]; then
+    case $SSH_KEY_FILE in
+        *.pub) ;;
+        *) echo "--ssh-key needs a public key file (.pub), never a private key" >&2; exit 1 ;;
+    esac
+    SSH_AUTHORIZED_KEY=$(head -n 1 "$SSH_KEY_FILE")
+fi
+export SSH_AUTHORIZED_KEY HDMI_MODE
 
 arch=$(docker info --format '{{.Architecture}}')
 case $arch in
@@ -114,7 +131,7 @@ docker run --rm -i --privileged \
     -v "$OUT_DIR":/work \
     -e VIDEO_NAME="$VIDEO_NAME" \
     -e VIDEO_SIZE="$VIDEO_SIZE" \
-    -e WIFI_SSID -e WIFI_COUNTRY -e WIFI_PSK_HEX \
+    -e WIFI_SSID -e WIFI_COUNTRY -e WIFI_PSK_HEX -e SSH_AUTHORIZED_KEY -e HDMI_MODE \
     debian:trixie \
     bash /src/scripts/sd-image/assemble_image.sh "/work/base/$NAME" "/work/$IMG_NAME" "$EXTRA_MB" \
     < "${VIDEO:-/dev/null}"

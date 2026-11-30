@@ -1,0 +1,75 @@
+#!/bin/bash
+# Writes a diagnostic report on the boot partition: /boot/firmware/video-player-diag.txt
+# The report can be read on a Mac or a PC: no keyboard or network is necessary.
+# Started by video-player-diag.timer (2 minutes after boot, then every 10 minutes).
+set -u
+
+OUT=/boot/firmware/video-player-diag.txt
+TMP=$(mktemp)
+
+section() { printf '\n===== %s =====\n' "$1"; }
+run() { "$@" 2>&1; }
+
+{
+    echo "Video player diagnostic report"
+    echo "Written: $(date '+%Y-%m-%d %H:%M:%S %Z'), uptime: $(uptime -p)"
+    echo "Model: $(tr -d '\0' < /proc/device-tree/model 2>/dev/null)"
+    echo "Kernel: $(uname -r), hostname: $(hostname)"
+
+    section "Network"
+    run ip -brief address
+    run ip route show default
+    section "Wi-Fi"
+    run nmcli -terse -fields DEVICE,TYPE,STATE,CONNECTION device
+    run nmcli -fields IN-USE,SSID,SIGNAL,CHAN,SECURITY device wifi list --rescan no
+    run rfkill list wifi
+    run iw reg get | head -n 3
+    grep -o 'cfg80211.ieee80211_regdom=[A-Z]*' /boot/firmware/cmdline.txt
+    run journalctl -b -u NetworkManager --no-pager -o short-monotonic | grep -i -E 'wlan|wifi|supplicant|auth|association|activation' | tail -n 25
+
+    section "Access"
+    echo "Users (UID >= 1000): $(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 {print $1}' | tr '\n' ' ')"
+    echo "SSH service: $(systemctl is-enabled ssh 2>&1) / $(systemctl is-active ssh 2>&1)"
+    echo "Root authorized keys: $(grep -c . /root/.ssh/authorized_keys 2>/dev/null || echo 0)"
+
+    section "Power and temperature"
+    if command -v vcgencmd >/dev/null; then
+        # throttled=0x0 is good. Bit 0 = under-voltage now, bit 16 = under-voltage since boot,
+        # bits 1-2 / 17-18 = frequency capped or throttled.
+        run vcgencmd get_throttled
+        run vcgencmd measure_temp
+        run vcgencmd measure_clock arm
+        run vcgencmd get_config arm_freq
+    fi
+    run dmesg | grep -i -E 'under-?voltage|throttl' | tail -n 5
+
+    section "Display"
+    for status in /sys/class/drm/card*-HDMI-A-*/status; do
+        [ -e "$status" ] || continue
+        dir=$(dirname "$status")
+        echo "$(basename "$dir"): $(cat "$status"), modes: $(head -n 3 "$dir/modes" 2>/dev/null | tr '\n' ' ')"
+    done
+    grep -o 'video=[^ ]*' /boot/firmware/cmdline.txt
+
+    section "Video player"
+    run systemctl status video-player --no-pager --lines=0
+    run journalctl -b -u video-player --no-pager -o short-monotonic | sed -E 's/(auth token: ).*/\1<hidden>/' | grep -v -E '^\s*$' | tail -n 60
+
+    section "CPU"
+    run uptime
+    pid=$(pidof video_player)
+    if [ -n "$pid" ]; then
+        run top -b -n 1 -H -p "$pid" | head -n 25
+    fi
+    run top -b -n 1 -o %CPU | sed -n '1,15p'
+    run free -m
+    ls -l /dev/video* 2>/dev/null
+
+    section "Kernel messages (errors)"
+    run dmesg --level=err,warn | tail -n 30
+} > "$TMP" 2>&1
+
+# Write the FAT file in one step, then flush it: the Raspberry Pi can lose power at any time.
+cp "$TMP" "$OUT.new" && mv -f "$OUT.new" "$OUT"
+rm -f "$TMP"
+sync "$OUT" 2>/dev/null || sync
