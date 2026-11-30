@@ -16,9 +16,12 @@ public:
     VideoPlayer();
     ~VideoPlayer();
 
-    bool initialize(const std::string& videoPath, uint16_t wsPort = 9002);
+    bool initialize(const std::string& videoPath, uint16_t wsPort = 9002,
+                    bool allowHardwareDecoder = true);
     void run();
     void stop();
+    // Thread-safe and async-signal-safe: asks run() to stop and return.
+    void requestStop() { stopRequested = true; }
     void play();
     void pause();
     void reset();
@@ -56,9 +59,11 @@ private:
     
     static constexpr size_t MAX_QUEUE_SIZE = 10;
     
-    bool paused;
+    std::atomic<bool> paused;  // Written by the WebSocket thread
     int volume;
     std::atomic<bool> shouldReset;
+    std::atomic<bool> stopRequested{false};  // Written by signals and the WebSocket thread
+    static_assert(std::atomic<bool>::is_always_lock_free, "requestStop() must be signal-safe");
 
     // PTS-based frame pacing
     AVFrame* heldFrame = nullptr;

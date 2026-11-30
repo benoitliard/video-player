@@ -6,11 +6,12 @@
 
 static VideoPlayer* g_player = nullptr;
 
-static void signal_handler(int signum) {
+// Only async-signal-safe work here: set a flag. The main loop stops the player.
+// (Logging, joining threads or calling exit() here can deadlock on a lock that the
+// interrupted thread holds.)
+static void signal_handler(int) {
     if (g_player) {
-        Logger::logInfo("Received signal " + std::to_string(signum) + ", stopping playback...");
-        g_player->stop();
-        std::exit(0);
+        g_player->requestStop();
     }
 }
 
@@ -24,14 +25,15 @@ VideoPlayer::~VideoPlayer() {
     stop();
 }
 
-bool VideoPlayer::initialize(const std::string& videoPath, uint16_t wsPort) {
+bool VideoPlayer::initialize(const std::string& videoPath, uint16_t wsPort,
+                             bool allowHardwareDecoder) {
     // Initialize SDL first
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) < 0) {
         Logger::logError("SDL initialization failed: " + std::string(SDL_GetError()));
         return false;
     }
 
-    if (!decoder.initialize(videoPath)) {
+    if (!decoder.initialize(videoPath, allowHardwareDecoder)) {
         Logger::logError("Failed to initialize decoder");
         return false;
     }
@@ -74,21 +76,23 @@ bool VideoPlayer::initialize(const std::string& videoPath, uint16_t wsPort) {
 }
 
 void VideoPlayer::run() {
-    while (isRunning) {
+    while (isRunning && !stopRequested) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             switch (event.type) {
                 case SDL_QUIT:
-                    stop();
-                    return;
+                    requestStop();
+                    break;
                 case SDL_KEYDOWN:
                     if (event.key.keysym.sym == SDLK_ESCAPE) {
                         Logger::logInfo("ESC pressed, stopping playback...");
-                        stop();
-                        return;
+                        requestStop();
                     }
                     break;
             }
+        }
+        if (stopRequested) {
+            break;
         }
 
         if (!paused) {
@@ -104,6 +108,9 @@ void VideoPlayer::run() {
             ptsLastPts = AV_NOPTS_VALUE;
         }
     }
+
+    Logger::logInfo("Stopping playback...");
+    stop();
 }
 
 void VideoPlayer::processFrame() {

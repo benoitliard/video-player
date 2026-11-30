@@ -63,8 +63,13 @@ sudo apt-get install -y \
     libavutil-dev \
     libswscale-dev \
     libswresample-dev \
-    libavfilter-dev
+    libwebsocketpp-dev \
+    libjsoncpp-dev \
+    libboost-system-dev \
+    libssl-dev
 ```
+
+FFmpeg 5.1 or later is required (Raspberry Pi OS Bookworm or later).
 
 ## 🛠️ Build
 
@@ -79,6 +84,13 @@ make -j4
 
 ```bash
 ./video_player path/to/video.mp4
+```
+
+The player tries the hardware (V4L2 M2M) video decoder first, then falls back to the
+software decoder. Use `--no-hwdec` to force the software decoder:
+
+```bash
+./video_player --no-hwdec path/to/video.mp4
 ```
 
 ## 🚀 Performance

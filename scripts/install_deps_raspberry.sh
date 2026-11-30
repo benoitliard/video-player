@@ -57,8 +57,6 @@ check_error "Failed to install V4L2"
 echo -e "${YELLOW}Installing WebSocket dependencies...${NC}"
 sudo apt-get install -y \
     libssl-dev \
-    zlib1g-dev \
-    libuv1-dev \
     libjsoncpp-dev
 check_error "Failed to install WebSocket dependencies"
 
@@ -78,36 +76,6 @@ if [ ! -d "websocketpp" ]; then
     check_error "Failed to install websocketpp"
     
     cd ../..
-fi
-
-# Install uWebSockets from source
-echo -e "${YELLOW}Installing uWebSockets...${NC}"
-if [ ! -d "uWebSockets" ]; then
-    # Remove any existing installation
-    sudo rm -rf /usr/local/include/uSockets
-    sudo rm -rf /usr/local/include/uWS
-    sudo rm -f /usr/local/lib/libusockets.a
-    sudo rm -f /usr/local/include/libusockets.h
-
-    git clone --recursive https://github.com/uNetworking/uWebSockets.git
-    check_error "Failed to clone uWebSockets"
-    
-    cd uWebSockets/uSockets
-    make
-    check_error "Failed to build uSockets"
-    
-    sudo cp uSockets.a /usr/local/lib/libusockets.a
-    check_error "Failed to copy uSockets library"
-    
-    sudo cp -r src/* /usr/local/include/
-    check_error "Failed to copy uSockets headers"
-    
-    cd ..
-    sudo mkdir -p /usr/local/include/uWS
-    sudo cp -r src/* /usr/local/include/uWS/
-    check_error "Failed to copy uWebSockets headers"
-    
-    cd ..
 fi
 
 # Optimizations for Raspberry Pi
