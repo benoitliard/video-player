@@ -77,7 +77,12 @@ bool AudioManager::initialize(AVCodecContext* codecContext, AVStream* stream) {
 }
 
 void AudioManager::pushFrame(AVFrame* frame) {
-    if (!initialized) return;
+    // The queue owns the frames. Without an audio device (no HDMI audio, open
+    // failure...), free them here: else the memory grows until the system kills the player.
+    if (!initialized) {
+        av_frame_free(&frame);
+        return;
+    }
 
     std::unique_lock<std::mutex> lock(state.audioMutex);
     state.audioQueue.push(frame);

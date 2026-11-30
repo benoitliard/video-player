@@ -1,0 +1,111 @@
+#!/bin/bash
+# Plays the first video found, in a loop. Started by video-player.service.
+#
+# PLAYER=mpv (default): mpv, with audio/video sync, hardware decoding and display
+#   size/position settings (VIDEO_SCALE, VIDEO_SHIFT_X, VIDEO_SHIFT_Y).
+# PLAYER=video_player: the player of this project (no audio/video sync).
+#
+# Search order:
+#   1. /boot/firmware/videos  (boot partition, visible on a Mac or a PC: for small videos)
+#   2. /srv/video-player/videos  (root partition, the video added when the image was built)
+set -u
+
+VIDEO_DIRS=("/boot/firmware/videos" "/srv/video-player/videos")
+
+find_video() {
+    local dir video
+    for dir in "${VIDEO_DIRS[@]}"; do
+        [ -d "$dir" ] || continue
+        # Skip the "._*" files that macOS writes on FAT partitions.
+        video=$(find "$dir" -maxdepth 1 -type f ! -name '._*' \
+                    \( -iname '*.mp4' -o -iname '*.mov' -o -iname '*.mkv' -o -iname '*.m4v' \) \
+                | sort | head -n 1)
+        if [ -n "$video" ]; then
+            echo "$video"
+            return 0
+        fi
+    done
+    return 1
+}
+
+waiting=0
+until video=$(find_video); do
+    if [ "$waiting" -eq 0 ]; then
+        echo "No video found in ${VIDEO_DIRS[*]}, waiting..." >&2
+        waiting=1
+    fi
+    sleep 10
+done
+
+echo "Playing: $video" >&2
+
+# Audio on the HDMI port that has a display. On a Raspberry Pi 4, HDMI-A-1 (port 0, next
+# to the USB-C power port) is ALSA card vc4hdmi0 and HDMI-A-2 (port 1) is vc4hdmi1.
+# Opening the audio of a port without display fails ("Unknown error 524").
+if [ -z "${AUDIODEV:-}" ] || [ "$AUDIODEV" = "auto" ]; then
+    unset AUDIODEV
+    for port in 1 2; do
+        for status in /sys/class/drm/card*-HDMI-A-"$port"/status; do
+            if [ -r "$status" ] && [ "$(cat "$status")" = "connected" ]; then
+                export AUDIODEV="hdmi:CARD=vc4hdmi$((port - 1)),DEV=0"
+                break 2
+            fi
+        done
+    done
+    echo "Audio device: ${AUDIODEV:-ALSA default (no HDMI display found)}" >&2
+elif [ "$AUDIODEV" = "jack" ]; then
+    # 3.5 mm jack of the Raspberry Pi 4 (ALSA card "Headphones"). "plughw" converts the
+    # sample format and rate for the card.
+    export AUDIODEV="plughw:CARD=Headphones,DEV=0"
+    echo "Audio device: $AUDIODEV (3.5 mm jack)" >&2
+fi
+
+if [ "${PLAYER:-mpv}" = "mpv" ]; then
+    # Display size and position, in pixels of the HDMI output (DRM_MODE).
+    # VIDEO_SCALE=0.95 shows the video at 95 % of the screen, around the screen center.
+    # VIDEO_SHIFT_X=25 moves it 25 pixels to the right, VIDEO_SHIFT_Y=10 10 pixels down.
+    scale=${VIDEO_SCALE:-1}
+    shift_x=${VIDEO_SHIFT_X:-0}
+    shift_y=${VIDEO_SHIFT_Y:-0}
+    mode=${DRM_MODE:-1920x1080@60}
+    mode_w=${mode%%x*}
+    mode_h=${mode#*x}; mode_h=${mode_h%%@*}
+    for value in "$scale" "$shift_x" "$shift_y"; do
+        if ! [[ $value =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
+            echo "Invalid number in VIDEO_SCALE / VIDEO_SHIFT_X / VIDEO_SHIFT_Y: $value" >&2
+            exit 1
+        fi
+    done
+    # mpv: video-zoom is log2(scale); video-pan is a fraction of the scaled video size.
+    read -r zoom pan_x pan_y < <(awk -v s="$scale" -v x="$shift_x" -v y="$shift_y" \
+        -v w="$mode_w" -v h="$mode_h" \
+        'BEGIN { printf "%.6f %.6f %.6f\n", log(s) / log(2), x / (w * s), y / (h * s) }')
+    echo "Display: mode $mode, scale $scale, shift ${shift_x},${shift_y} px" >&2
+
+    mpv_audio=()
+    if [ -n "${AUDIODEV:-}" ]; then
+        mpv_audio=("--audio-device=alsa/$AUDIODEV")
+    fi
+
+    # --drm-mode: mpv uses the native mode of the display by default (4K on a 4K TV),
+    # which is too slow to draw for a Raspberry Pi 4. --profile=fast: bilinear scaling.
+    # shellcheck disable=SC2086  # VIDEO_PLAYER_ARGS can hold several options
+    exec mpv --no-config --fs --loop-file=inf --keep-open=no \
+        --vo=gpu --gpu-context=drm --drm-mode="$mode" \
+        --hwdec=v4l2m2m-copy,auto-copy --profile=fast \
+        --video-zoom="$zoom" --video-pan-x="$pan_x" --video-pan-y="$pan_y" \
+        --background-color='#000000' \
+        "${mpv_audio[@]}" \
+        --osd-level=0 --no-osc --quiet \
+        --input-ipc-server=/run/video-player/mpv.sock \
+        ${VIDEO_PLAYER_ARGS:-} "$video"
+fi
+
+# Per-frame logs are off unless VIDEO_PLAYER_DEBUG=1. Filter them anyway, in case they are
+# on: they wear the SD card and fill the journal.
+exec > >(grep --line-buffered -v -E \
+    'Processing (video|audio) packet|Creating video frame copy|frame copy created|Video frame [0-9]+ queued|(Cloning|Pushing) audio frame|Audio frame [0-9]+ pushed|Corrected audio PTS')
+
+# VIDEO_PLAYER_ARGS can hold several options: do not quote it.
+# shellcheck disable=SC2086
+exec /usr/local/bin/video_player ${VIDEO_PLAYER_ARGS:-} "$video"

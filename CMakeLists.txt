@@ -4,10 +4,22 @@ project(video_player)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Optimizations for RPi 5
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm")
-    add_definitions(-D__arm__)
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -mcpu=cortex-a76 -mtune=cortex-a76")
+# Build optimized by default (the decode and render paths are CPU-bound)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+# Tune for the board that builds the binary (Cortex-A72 on RPi 4, Cortex-A76 on RPi 5).
+# A hard-coded -mcpu=cortex-a76 can produce illegal instructions on a RPi 4.
+# Set -DNATIVE_CPU_TUNING=OFF to build a binary that must run on another board.
+option(NATIVE_CPU_TUNING "Tune the binary for the CPU of the build machine" ON)
+if(NATIVE_CPU_TUNING AND NOT CMAKE_CROSSCOMPILING
+   AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm|aarch64)")
+    include(CheckCXXCompilerFlag)
+    check_cxx_compiler_flag("-mcpu=native" HAVE_MCPU_NATIVE)
+    if(HAVE_MCPU_NATIVE)
+        add_compile_options(-mcpu=native)
+    endif()
 endif()
 
 # Find FFmpeg packages
@@ -18,7 +30,6 @@ pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET
     libavutil
     libswscale
     libswresample
-    libavfilter
 )
 
 # Find SDL2
@@ -32,12 +43,6 @@ find_package(OpenSSL REQUIRED)
 
 # Find jsoncpp
 pkg_check_modules(JSONCPP REQUIRED jsoncpp)
-
-# Find ZLIB
-find_package(ZLIB REQUIRED)
-
-# Find Libuv
-pkg_check_modules(LIBUV REQUIRED libuv)
 
 # Find websocketpp
 find_path(WEBSOCKETPP_INCLUDE_DIR websocketpp/server.hpp
@@ -80,30 +85,22 @@ target_include_directories(video_player PRIVATE
     ${FFMPEG_INCLUDE_DIRS}
     ${JSONCPP_INCLUDE_DIRS}
     ${WEBSOCKETPP_INCLUDE_DIR}
-    /usr/local/include  # Pour uWebSockets
+    ${Boost_INCLUDE_DIRS}
 )
 
 # Link libraries
+find_package(Threads REQUIRED)
 target_link_libraries(video_player PRIVATE
     ${SDL2_LIBRARIES}
     PkgConfig::FFMPEG
-    avcodec
-    avformat
-    avutil
-    swscale
-    swresample
-    avfilter
     OpenSSL::SSL
     OpenSSL::Crypto
     ${JSONCPP_LIBRARIES}
-    pthread
+    Threads::Threads
     ${Boost_LIBRARIES}
-    ${LIBUV_LIBRARIES}
-    ${ZLIB_LIBRARIES}
-    /usr/local/lib/libusockets.a  # Lien direct vers uSockets
 )
 
-# Set RPi specific flags
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm")
+# Set RPi specific flags (32-bit and 64-bit Raspberry Pi OS)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm|aarch64)")
     target_compile_definitions(video_player PRIVATE RASPBERRY_PI)
 endif()

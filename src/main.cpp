@@ -1,26 +1,40 @@
 #include "VideoPlayer.h"
-//#include "WebSocketController.h"  // Commenté temporairement
 #include <iostream>
+#include <string>
+
+static void printUsage(const char* program) {
+    std::cerr << "Usage: " << program << " [--no-hwdec] <video_file>" << std::endl;
+    std::cerr << "  --no-hwdec  Do not try the hardware (V4L2 M2M) video decoder" << std::endl;
+}
 
 int main(int argc, char* argv[]) {
-    if (argc != 2) {
-        std::cerr << "Usage: " << argv[0] << " <video_file>" << std::endl;
+    std::string videoPath;
+    bool allowHardwareDecoder = true;
+
+    for (int i = 1; i < argc; i++) {
+        const std::string arg = argv[i];
+        if (arg == "--no-hwdec") {
+            allowHardwareDecoder = false;
+        } else if (videoPath.empty()) {
+            videoPath = arg;
+        } else {
+            printUsage(argv[0]);
+            return 1;
+        }
+    }
+
+    if (videoPath.empty()) {
+        printUsage(argv[0]);
         return 1;
     }
 
     VideoPlayer player;
-    //WebSocketController wsController(&player);  // Commenté temporairement
 
-    if (!player.initialize(argv[1])) {
+    if (!player.initialize(videoPath, 9002, allowHardwareDecoder)) {
         return 1;
     }
-
-    /*if (!wsController.initialize()) {  // Commenté temporairement
-        Logger::logError("Failed to initialize WebSocket server");
-        return 1;
-    }*/
 
     player.run();
 
     return 0;
-} 
+}

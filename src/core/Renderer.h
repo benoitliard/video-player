@@ -21,9 +21,16 @@ private:
     SDL_Window* window;
     SDL_Renderer* renderer;
     SDL_Texture* texture;
-    SwsContext* swsContext;
-    
+    SwsContext* swsContext;  // Created on demand, only for frames that are not YUV420P
+
+    // Conversion buffers (YUV420P, same size as the texture)
     uint8_t* yPlane;
     uint8_t* uPlane;
     uint8_t* vPlane;
+
+    int textureWidth = 0;
+    int textureHeight = 0;
+    int chromaWidth = 0;
+    int chromaHeight = 0;
+    bool conversionLogged = false;
 }; 

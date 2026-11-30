@@ -7,18 +7,18 @@
 
 WebSocketController::WebSocketController(VideoPlayer* p) 
     : player(p), isRunning(false) {
-    // Utiliser une méthode plus simple pour générer le token
+    // 128-bit token. Read every word from std::random_device (the OS random source):
+    // a std::mt19937 seeded with one 32-bit value gives only 32 bits of entropy.
     std::random_device rd;
-    std::mt19937 gen(rd());
-    std::uniform_int_distribution<> dis(0, 15);
-    
+
     std::stringstream ss;
-    for(int i = 0; i < 32; i++) {
-        ss << std::hex << dis(gen);
+    for (int i = 0; i < 4; i++) {
+        ss << std::hex << std::setw(8) << std::setfill('0') << static_cast<uint32_t>(rd());
     }
     authToken = ss.str();
-    
-    Logger::logInfo("WebSocket auth token generated");
+
+    // Clients need this token to send commands (see README).
+    Logger::logInfo("WebSocket auth token: " + authToken);
 }
 
 bool WebSocketController::initialize(const std::string& address, uint16_t port) {
@@ -109,7 +109,8 @@ void WebSocketController::handlePauseCommand() {
 }
 
 void WebSocketController::handleStopCommand() {
-    player->stop();
+    // This runs on the WebSocket thread: let the main loop stop the player.
+    player->requestStop();
 }
 
 void WebSocketController::handleResetCommand() {

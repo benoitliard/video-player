@@ -1,0 +1,9 @@
+[Unit]
+Description=Video player diagnostic report (2 minutes after boot, then every 10 minutes)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=10min
+
+[Install]
+WantedBy=timers.target
