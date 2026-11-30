@@ -35,6 +35,27 @@ done
 
 echo "Playing: $video" >&2
 
+# Audio on the HDMI port that has a display. On a Raspberry Pi 4, HDMI-A-1 (port 0, next
+# to the USB-C power port) is ALSA card vc4hdmi0 and HDMI-A-2 (port 1) is vc4hdmi1.
+# Opening the audio of a port without display fails ("Unknown error 524").
+if [ -z "${AUDIODEV:-}" ] || [ "$AUDIODEV" = "auto" ]; then
+    unset AUDIODEV
+    for port in 1 2; do
+        for status in /sys/class/drm/card*-HDMI-A-"$port"/status; do
+            if [ -r "$status" ] && [ "$(cat "$status")" = "connected" ]; then
+                export AUDIODEV="hdmi:CARD=vc4hdmi$((port - 1)),DEV=0"
+                break 2
+            fi
+        done
+    done
+    echo "Audio device: ${AUDIODEV:-ALSA default (no HDMI display found)}" >&2
+elif [ "$AUDIODEV" = "jack" ]; then
+    # 3.5 mm jack of the Raspberry Pi 4 (ALSA card "Headphones"). "plughw" converts the
+    # sample format and rate for the card.
+    export AUDIODEV="plughw:CARD=Headphones,DEV=0"
+    echo "Audio device: $AUDIODEV (3.5 mm jack)" >&2
+fi
+
 # Per-frame logs are off unless VIDEO_PLAYER_DEBUG=1. Filter them anyway, in case they are
 # on: they wear the SD card and fill the journal.
 exec > >(grep --line-buffered -v -E \

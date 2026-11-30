@@ -26,6 +26,11 @@ bool Renderer::initialize(int width, int height) {
     if (!SDL_SetHint(SDL_HINT_VIDEO_DOUBLE_BUFFER, "1")) {
         Logger::logError("Failed to set double buffer hint");
     }
+    // Bilinear filter when the video and the display sizes differ. SDL uses
+    // "nearest" by default: a 720p video on a 1080p output looks jagged.
+    if (!SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear")) {
+        Logger::logError("Failed to set scale quality hint");
+    }
 
     window = SDL_CreateWindow(
         "Video Player",

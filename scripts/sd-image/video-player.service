@@ -10,6 +10,11 @@ Type=simple
 User=videoplayer
 Group=videoplayer
 Environment=SDL_VIDEODRIVER=kmsdrm
+# Raspberry Pi OS Lite has no sound server: use ALSA directly (AUDIODEV is an ALSA device).
+Environment=SDL_AUDIODRIVER=alsa
+# Mesa shader cache (the user has no home directory).
+CacheDirectory=video-player
+Environment=XDG_CACHE_HOME=/var/cache/video-player
 # Settings that can be edited on the boot partition of the SD card.
 # They override the Environment= lines above.
 EnvironmentFile=-/boot/firmware/video-player.env

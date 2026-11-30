@@ -121,11 +121,12 @@ Other options:
 - `--hdmi-mode 1920x1080@60`: sets the HDMI output mode. On a 4K display, a Raspberry Pi 4
   draws 4 times fewer pixels in 1080p.
 
-For a Raspberry Pi 4, convert the video first. `scripts/convert_for_rpi.sh` makes a 720p
-H.264 MP4 (add `--1080p` for 1080p):
+On a Raspberry Pi 4, the hardware decoder plays H.264 8-bit 4:2:0 up to 1080p (1080p30 uses
+about 20 % CPU). Other videos (HEVC, 10-bit, 4K) use the software decoder and can be too slow.
+`scripts/convert_for_rpi.sh` makes a 1080p H.264 MP4 (add `--720p` for 720p):
 
 ```bash
-scripts/convert_for_rpi.sh input.mov video-720p.mp4
+scripts/convert_for_rpi.sh input.mov video-1080p.mp4
 ```
 
 1. Flash the image with Raspberry Pi Imager ("Use custom").
@@ -136,6 +137,8 @@ scripts/convert_for_rpi.sh input.mov video-720p.mp4
 The player plays the first video found in `/boot/firmware/videos` (visible from a Mac or a PC,
 512 MB partition), then in `/srv/video-player/videos` (the video given with `--video`).
 Settings (audio output, player options) are in `video-player.env` on the boot partition.
+The audio goes to the HDMI port that has a display (`AUDIODEV=auto`). Set `AUDIODEV=jack`
+for the 3.5 mm audio jack.
 
 Useful commands on the Raspberry Pi:
 
