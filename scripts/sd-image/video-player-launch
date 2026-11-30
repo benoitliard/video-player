@@ -1,5 +1,9 @@
 #!/bin/bash
-# Starts video_player on the first video found. Started by video-player.service.
+# Plays the first video found, in a loop. Started by video-player.service.
+#
+# PLAYER=mpv (default): mpv, with audio/video sync, hardware decoding and display
+#   size/position settings (VIDEO_SCALE, VIDEO_SHIFT_X, VIDEO_SHIFT_Y).
+# PLAYER=video_player: the player of this project (no audio/video sync).
 #
 # Search order:
 #   1. /boot/firmware/videos  (boot partition, visible on a Mac or a PC: for small videos)
@@ -54,6 +58,47 @@ elif [ "$AUDIODEV" = "jack" ]; then
     # sample format and rate for the card.
     export AUDIODEV="plughw:CARD=Headphones,DEV=0"
     echo "Audio device: $AUDIODEV (3.5 mm jack)" >&2
+fi
+
+if [ "${PLAYER:-mpv}" = "mpv" ]; then
+    # Display size and position, in pixels of the HDMI output (DRM_MODE).
+    # VIDEO_SCALE=0.95 shows the video at 95 % of the screen, around the screen center.
+    # VIDEO_SHIFT_X=25 moves it 25 pixels to the right, VIDEO_SHIFT_Y=10 10 pixels down.
+    scale=${VIDEO_SCALE:-1}
+    shift_x=${VIDEO_SHIFT_X:-0}
+    shift_y=${VIDEO_SHIFT_Y:-0}
+    mode=${DRM_MODE:-1920x1080@60}
+    mode_w=${mode%%x*}
+    mode_h=${mode#*x}; mode_h=${mode_h%%@*}
+    for value in "$scale" "$shift_x" "$shift_y"; do
+        if ! [[ $value =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
+            echo "Invalid number in VIDEO_SCALE / VIDEO_SHIFT_X / VIDEO_SHIFT_Y: $value" >&2
+            exit 1
+        fi
+    done
+    # mpv: video-zoom is log2(scale); video-pan is a fraction of the scaled video size.
+    read -r zoom pan_x pan_y < <(awk -v s="$scale" -v x="$shift_x" -v y="$shift_y" \
+        -v w="$mode_w" -v h="$mode_h" \
+        'BEGIN { printf "%.6f %.6f %.6f\n", log(s) / log(2), x / (w * s), y / (h * s) }')
+    echo "Display: mode $mode, scale $scale, shift ${shift_x},${shift_y} px" >&2
+
+    mpv_audio=()
+    if [ -n "${AUDIODEV:-}" ]; then
+        mpv_audio=("--audio-device=alsa/$AUDIODEV")
+    fi
+
+    # --drm-mode: mpv uses the native mode of the display by default (4K on a 4K TV),
+    # which is too slow to draw for a Raspberry Pi 4. --profile=fast: bilinear scaling.
+    # shellcheck disable=SC2086  # VIDEO_PLAYER_ARGS can hold several options
+    exec mpv --no-config --fs --loop-file=inf --keep-open=no \
+        --vo=gpu --gpu-context=drm --drm-mode="$mode" \
+        --hwdec=v4l2m2m-copy,auto-copy --profile=fast \
+        --video-zoom="$zoom" --video-pan-x="$pan_x" --video-pan-y="$pan_y" \
+        --background-color='#000000' \
+        "${mpv_audio[@]}" \
+        --osd-level=0 --no-osc --quiet \
+        --input-ipc-server=/run/video-player/mpv.sock \
+        ${VIDEO_PLAYER_ARGS:-} "$video"
 fi
 
 # Per-frame logs are off unless VIDEO_PLAYER_DEBUG=1. Filter them anyway, in case they are

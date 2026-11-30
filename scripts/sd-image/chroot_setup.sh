@@ -13,7 +13,8 @@ apt-get install -y --no-install-recommends \
     build-essential cmake pkg-config \
     libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev \
     libsdl2-dev libssl-dev libjsoncpp-dev \
-    libboost-dev libboost-system-dev libwebsocketpp-dev
+    libboost-dev libboost-system-dev libwebsocketpp-dev \
+    mpv
 
 # The image must run on a RPi 4 (Cortex-A72) and on a RPi 5 (Cortex-A76).
 # Do not use -mcpu=native: in this chroot, "native" is the CPU of the build machine,

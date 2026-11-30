@@ -134,11 +134,27 @@ scripts/convert_for_rpi.sh input.mov video-1080p.mp4
    A Wi-Fi network set in Imager replaces the default Wi-Fi of the image.
 3. Start the Raspberry Pi. The first boot resizes the partition, then the video plays in a loop.
 
+The image plays the video with **mpv** by default (audio/video sync, hardware decoding).
+Set `PLAYER=video_player` in `video-player.env` to use the player of this project, which has
+no audio/video sync.
+
 The player plays the first video found in `/boot/firmware/videos` (visible from a Mac or a PC,
 512 MB partition), then in `/srv/video-player/videos` (the video given with `--video`).
 Settings (audio output, player options) are in `video-player.env` on the boot partition.
 The audio goes to the HDMI port that has a display (`AUDIODEV=auto`). Set `AUDIODEV=jack`
 for the 3.5 mm audio jack.
+
+When a frame or a mask hides the edges of the screen, adjust the size and position of the
+video (mpv only), in pixels of the 1920x1080 output:
+
+```
+VIDEO_SCALE=0.95
+VIDEO_SHIFT_X=25
+VIDEO_SHIFT_Y=0
+VIDEO_PLAYER_ARGS=--start=5:29 --pause
+```
+
+`--start=… --pause` shows one frame, to check the result. Remove it after the adjustment.
 
 Useful commands on the Raspberry Pi:
 

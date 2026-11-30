@@ -1,5 +1,5 @@
 [Unit]
-Description=Fullscreen video player (loop, WebSocket control on port 9002)
+Description=Fullscreen video player (loop)
 After=systemd-user-sessions.service sound.target
 # The HDMI display can be connected after boot: keep retrying.
 StartLimitIntervalSec=0
@@ -15,6 +15,8 @@ Environment=SDL_AUDIODRIVER=alsa
 # Mesa shader cache (the user has no home directory).
 CacheDirectory=video-player
 Environment=XDG_CACHE_HOME=/var/cache/video-player
+# mpv control socket: /run/video-player/mpv.sock
+RuntimeDirectory=video-player
 # Settings that can be edited on the boot partition of the SD card.
 # They override the Environment= lines above.
 EnvironmentFile=-/boot/firmware/video-player.env
@@ -22,6 +24,8 @@ ExecStart=/usr/local/bin/video-player-launch
 # Restart after a crash. A "stop" command (WebSocket or ESC key) keeps the player stopped.
 Restart=on-failure
 RestartSec=5
+# mpv exits with code 4 when it stops on a signal (systemctl stop): not a failure.
+SuccessExitStatus=4
 # Send SIGTERM to the player only. The log filter of the launcher (grep) stays alive
 # until the player exits, so the last log lines are not lost.
 KillMode=mixed
