@@ -297,7 +297,7 @@ int VideoDecoder::receiveVideoFrames(AVFrame* frame, int64_t& frameCount) {
             continue;
         }
 
-        Logger::logInfo("Creating video frame copy...");
+        LOG_DEBUG("Creating video frame copy...");
                 
         // Utiliser av_frame_alloc et av_frame_ref au lieu de av_frame_clone
         AVFrame* frame_copy = av_frame_alloc();
@@ -332,14 +332,15 @@ int VideoDecoder::receiveVideoFrames(AVFrame* frame, int64_t& frameCount) {
             continue;
         }
 
-        Logger::logInfo("Video frame copy created successfully");
+        LOG_DEBUG("Video frame copy created successfully");
 
         {
             std::unique_lock<std::mutex> lock(mutex);
             frameQueue.push(frame_copy);
             ++queued;
             condition.notify_one();
-            Logger::logInfo("Video frame " + std::to_string(frameCount++) + " queued");
+            LOG_DEBUG("Video frame " + std::to_string(frameCount) + " queued");
+            ++frameCount;
         }
     }
 
@@ -417,7 +418,7 @@ void VideoDecoder::decodeThreadFunction() {
         }
         // Traitement normal des paquets
         else if (packet->stream_index == videoStreamIndex) {
-            Logger::logInfo("Processing video packet - size: " + std::to_string(packet->size) +
+            LOG_DEBUG("Processing video packet - size: " + std::to_string(packet->size) +
                           ", pts: " + std::to_string(packet->pts));
 
             decodeVideoPacket(packet, frame, video_frame_count);
@@ -436,7 +437,7 @@ void VideoDecoder::decodeThreadFunction() {
         }
         // Traitement des paquets audio
         else if (packet->stream_index == audioStreamIndex && audioCodecContext && audioManager) {
-            Logger::logInfo("Processing audio packet - size: " + std::to_string(packet->size) + 
+            LOG_DEBUG("Processing audio packet - size: " + std::to_string(packet->size) + 
                           ", pts: " + std::to_string(packet->pts));
             
             ret = avcodec_send_packet(audioCodecContext, packet);
@@ -456,7 +457,7 @@ void VideoDecoder::decodeThreadFunction() {
                     break;
                 }
 
-                Logger::logInfo("Cloning audio frame " + std::to_string(audio_frame_count));
+                LOG_DEBUG("Cloning audio frame " + std::to_string(audio_frame_count));
                 AVFrame* frame_copy = av_frame_clone(frame);
                 if (!frame_copy) {
                     Logger::logError("Failed to clone audio frame");
@@ -466,12 +467,13 @@ void VideoDecoder::decodeThreadFunction() {
                 // Gérer le PTS négatif
                 if (frame_copy->pts < 0 || frame_copy->pts == AV_NOPTS_VALUE) {
                     frame_copy->pts = audio_frame_count * frame_copy->nb_samples;
-                    Logger::logInfo("Corrected audio PTS: " + std::to_string(frame_copy->pts));
+                    LOG_DEBUG("Corrected audio PTS: " + std::to_string(frame_copy->pts));
                 }
 
-                Logger::logInfo("Pushing audio frame " + std::to_string(audio_frame_count));
+                LOG_DEBUG("Pushing audio frame " + std::to_string(audio_frame_count));
                 audioManager->pushFrame(frame_copy);
-                Logger::logInfo("Audio frame " + std::to_string(audio_frame_count++) + " pushed");
+                LOG_DEBUG("Audio frame " + std::to_string(audio_frame_count) + " pushed");
+                ++audio_frame_count;
             }
         }
 

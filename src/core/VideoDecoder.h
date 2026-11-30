@@ -23,7 +23,12 @@ public:
     void startDecoding();
     void stopDecoding();
     AVFrame* getNextFrame();
-    
+    size_t queuedFrames() {
+        std::lock_guard<std::mutex> lock(mutex);
+        return frameQueue.size();
+    }
+    bool isUsingHardwareDecoder() const { return usingHardwareDecoder; }
+
     AVCodecContext* getCodecContext() const { return codecContext; }
     AVStream* getVideoStream() const;
     AVStream* getAudioStream() const;

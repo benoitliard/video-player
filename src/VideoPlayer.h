@@ -71,4 +71,15 @@ private:
     int64_t ptsFirstPts = AV_NOPTS_VALUE;
     int64_t ptsLastPts = AV_NOPTS_VALUE;
     AVRational ptsTimeBase = {0, 0};
+    std::chrono::microseconds frameDuration{33333};  // From the stream frame rate
+    int consecutiveDrops = 0;
+    // Show at least one frame in MAX_CONSECUTIVE_DROPS + 1, so the picture keeps moving.
+    static constexpr int MAX_CONSECUTIVE_DROPS = 5;
+
+    // Playback statistics, logged every 10 s
+    void logStatsIfDue();
+    std::chrono::steady_clock::time_point statsStart{};
+    uint64_t statsRendered = 0;
+    uint64_t statsDropped = 0;
+    uint64_t statsQueueEmpty = 0;
 };

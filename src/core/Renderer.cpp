@@ -77,6 +77,22 @@ bool Renderer::initialize(int width, int height) {
     uPlane = new uint8_t[static_cast<size_t>(chromaWidth) * chromaHeight + PADDING];
     vPlane = new uint8_t[static_cast<size_t>(chromaWidth) * chromaHeight + PADDING];
 
+    // Log the output: on a Raspberry Pi 4, a 4K display costs much more GPU time
+    // than a 1080p display for the same video.
+    SDL_RendererInfo info;
+    SDL_DisplayMode mode;
+    int outW = 0, outH = 0;
+    SDL_GetRendererOutputSize(renderer, &outW, &outH);
+    if (SDL_GetRendererInfo(renderer, &info) == 0 &&
+        SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(window), &mode) == 0) {
+        Logger::logInfo("Display: " + std::to_string(mode.w) + "x" + std::to_string(mode.h) +
+                        "@" + std::to_string(mode.refresh_rate) + "Hz, output " +
+                        std::to_string(outW) + "x" + std::to_string(outH) +
+                        ", video driver " + SDL_GetCurrentVideoDriver() +
+                        ", renderer " + info.name +
+                        ((info.flags & SDL_RENDERER_ACCELERATED) ? " (accelerated)" : " (software)"));
+    }
+
     SDL_RenderSetLogicalSize(renderer, width, height);
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
 
